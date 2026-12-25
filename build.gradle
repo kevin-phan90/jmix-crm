@@ -45,6 +45,10 @@ repositories {
 }
 
 dependencies {
+    implementation 'io.jmix.authserver:jmix-authserver-starter'
+
+    implementation 'io.jmix.rest:jmix-rest-starter'
+
     //              --- [ JMIX ] ---
 
     // ---------- { CORE } ----------
@@ -115,7 +119,7 @@ dependencies {
     implementation 'org.springframework.ai:spring-ai-starter-model-openai'
 
     //              --- [ DATABASE ] ---
-    runtimeOnly 'org.hsqldb:hsqldb'
+    implementation 'org.postgresql:postgresql'
     // For online mode
     implementation 'org.apache.commons:commons-dbcp2'
 

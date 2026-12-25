@@ -35,7 +35,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
-@Entity
+@Entity(name = "invoice")
 @JmixEntity
 @Table(name = "INVOICE", indexes = {
         @Index(name = "IDX_INVOICE_ORDER", columnList = "ORDER_ID"),

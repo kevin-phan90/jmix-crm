@@ -29,7 +29,7 @@ import java.util.Collections;
 import java.util.List;
 
 @JmixEntity
-@Entity
+@Entity(name = "user")
 @Table(name = "USER_", indexes = {
         @Index(name = "IDX_USER__ON_USERNAME", columnList = "USERNAME", unique = true)
 })
