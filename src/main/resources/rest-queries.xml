@@ -1,10 +1,17 @@
 <?xml version="1.0"?>
 <queries xmlns="http://jmix.io/schema/rest/queries">
     <query name="invoicesByDate" entity="invoice" fetchPlan="_base">
-        <jpql><![CDATA[select e from invoice e where e.date between :invoiceDateFrom and :invoiceDateTo]]></jpql>
+        <jpql><![CDATA[select e from invoice e where e.date between :dateFrom and :dateTo]]></jpql>
         <params>
-            <param name="invoiceDateFrom" type="java.time.LocalDate"/>
-            <param name="invoiceDateTo" type="java.time.LocalDate"/>
+            <param name="dateFrom" type="java.time.LocalDate"/>
+            <param name="dateTo" type="java.time.LocalDate"/>
+        </params>
+    </query>
+    <query name="paymentsByDate" entity="payment" fetchPlan="_base">
+        <jpql><![CDATA[select e from payment e where e.date between :dateFrom and :dateTo]]></jpql>
+        <params>
+            <param name="dateFrom" type="java.time.LocalDate"/>
+            <param name="dateTo" type="java.time.LocalDate"/>
         </params>
     </query>
 </queries>

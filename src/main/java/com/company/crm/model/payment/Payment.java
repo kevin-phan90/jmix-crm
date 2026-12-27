@@ -26,7 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-@Entity
+@Entity(name = "payment")
 @JmixEntity
 @Table(name = "PAYMENT", indexes = {
         @Index(name = "IDX_PAYMENT_INVOICE", columnList = "INVOICE_ID")
