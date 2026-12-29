@@ -1,0 +1,15 @@
+<fetchPlans xmlns="http://jmix.io/schema/core/fetch-plans">
+    <fetchPlan class="com.company.crm.model.client.Client"
+               name="client-full"
+               extends="_base">
+        <property name="invoices" fetchPlan="invoice-has-payments"/>
+        <property name="orders" fetchPlan="_base"/>
+        <property name="contacts" fetchPlan="_base"/>
+    </fetchPlan>
+    <fetchPlan class="com.company.crm.model.invoice.Invoice"
+               name="invoice-has-payments"
+               extends="_base">
+        <property name="payments" fetchPlan="_base"/>
+
+    </fetchPlan>
+</fetchPlans>

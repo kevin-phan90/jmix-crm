@@ -14,4 +14,10 @@
             <param name="dateTo" type="java.time.LocalDate"/>
         </params>
     </query>
+    <query name="clientWithFull" entity="Client" fetchPlan="client-full">
+        <jpql><![CDATA[select e from Client e where e.id = :clientId]]></jpql>
+        <params>
+            <param name="clientId" type="java.util.UUID"/>
+        </params>
+    </query>
 </queries>
