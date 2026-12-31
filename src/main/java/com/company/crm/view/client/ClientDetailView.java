@@ -9,6 +9,7 @@ import com.company.crm.app.ui.component.CrmCard;
 import com.company.crm.app.ui.component.CrmLoader;
 import com.company.crm.app.ui.component.RecentActivitiesBlock;
 import com.company.crm.app.util.constant.CrmConstants;
+import com.company.crm.app.util.date.Period;
 import com.company.crm.app.util.date.range.LocalDateRange;
 import com.company.crm.app.util.ui.chart.ChartsUtils;
 import com.company.crm.app.util.ui.renderer.CrmRenderers;
@@ -16,6 +17,7 @@ import com.company.crm.app.util.ui.theme.CrmStyleUtility;
 import com.company.crm.model.address.Address;
 import com.company.crm.model.client.Client;
 import com.company.crm.model.client.ClientRepository;
+import com.company.crm.model.client.HealthScore;
 import com.company.crm.model.datatype.PriceDataType;
 import com.company.crm.model.invoice.Invoice;
 import com.company.crm.model.order.Order;
@@ -27,14 +29,17 @@ import com.company.crm.view.main.MainView;
 import com.company.crm.view.payment.PaymentDetailView;
 import com.company.crm.view.util.SkeletonStyler;
 import com.vaadin.flow.component.ClickEvent;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Unit;
+import com.vaadin.flow.component.badge.Badge;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.dialog.Dialog;
-import com.vaadin.flow.component.html.H1;
-import com.vaadin.flow.component.html.H2;
-import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.component.html.*;
 import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.markdown.Markdown;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.splitlayout.SplitLayout;
 import com.vaadin.flow.data.renderer.Renderer;
 import com.vaadin.flow.router.Route;
 import io.jmix.chartsflowui.component.Chart;
@@ -42,6 +47,7 @@ import io.jmix.chartsflowui.data.item.SimpleDataItem;
 import io.jmix.chartsflowui.kit.component.model.DataSet;
 import io.jmix.chartsflowui.kit.component.model.axis.SplitLine;
 import io.jmix.chartsflowui.kit.component.model.legend.Legend;
+import io.jmix.chartsflowui.kit.component.model.series.GaugeSeries;
 import io.jmix.chartsflowui.kit.component.model.series.SeriesType;
 import io.jmix.chartsflowui.kit.data.chart.ListChartItems;
 import io.jmix.core.AccessManager;
@@ -77,9 +83,13 @@ import io.jmix.flowui.view.ViewDescriptor;
 import io.jmix.reportsflowui.runner.ParametersDialogShowMode;
 import io.jmix.reportsflowui.runner.UiReportRunner;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -104,6 +114,8 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 public class ClientDetailView extends StandardDetailView<Client> {
 
     public static final String ROUTE = "clients/:id";
+
+    private static final Logger log = LoggerFactory.getLogger(ClientDetailView.class);
 
     @Autowired
     private Messages messages;
@@ -151,6 +163,14 @@ public class ClientDetailView extends StandardDetailView<Client> {
     @ViewComponent
     private CrmCard averageBillCard;
     @ViewComponent
+    private CrmCard clientScoreCard;
+    @ViewComponent
+    private CrmCard clientTrendCard;
+    @ViewComponent
+    private CrmCard clientInsightCard;
+    @ViewComponent
+    private Div healthScoreBlock;
+    @ViewComponent
     private H3 outstandingBalanceValue;
     @ViewComponent
     private H2 clientName;
@@ -174,6 +194,7 @@ public class ClientDetailView extends StandardDetailView<Client> {
     @Subscribe
     private void onInit(final InitEvent event) {
         TabIndexUrlQueryParameterBinder.register(this, tabSheet);
+
     }
 
     @Subscribe
@@ -185,6 +206,8 @@ public class ClientDetailView extends StandardDetailView<Client> {
         initializeAnalyticsBlock();
         updateAccountManagerFieldAccessibility();
         updateAddressField();
+
+        healthScoreBlock.add(createHealthScoreCardComponent());
     }
 
     @Subscribe("downloadProfileButton")
@@ -337,9 +360,14 @@ public class ClientDetailView extends StandardDetailView<Client> {
         installCardLoader(paymentsTotalSumCard);
         installCardLoader(averageBillCard);
 
+        //installCardLoader(clientScoreCard);
+        //installCardLoader(clientTrendCard);
+        //installCardLoader(clientInsightCard);
+
         scheduleOrdersTotalSumCalculating(client);
         schedulePaymentsTotalSumCalculating(client);
         scheduleAverageBillCalculating(client);
+        //scheduleClientScoring(client);
     }
 
     private void initializeOutstandingBalance() {
@@ -396,6 +424,59 @@ public class ClientDetailView extends StandardDetailView<Client> {
                 .withResultHandler(average -> fillSummaryCard(messages.getMessage("averageBill"), averageBillCard, average))
                 .withOwner(this)
                 .supplyAsync();
+    }
+
+    private void scheduleClientScoring(Client client) {
+        uiAsyncTasks
+                .supplierConfigurer(() -> getClientScore(client))
+                .withExceptionHandler(e -> handleHealthScoreError())
+                .withResultHandler(hs -> populateHealthCards(hs))
+                .withOwner(this)
+                .supplyAsync();
+    }
+
+    private HealthScore getClientScore(Client client) {
+        defaultSleepForStatisticsLoading();
+        Optional<HealthScore> healthScoreOpt = clientService.getHealthScore(client.getId().toString())
+                .block();
+        if(healthScoreOpt.isPresent()) {
+            return healthScoreOpt.get();
+        }
+        return null;
+    }
+
+    private void populateHealthCards(HealthScore healthScore) {
+        fillSummaryCard("Score", clientScoreCard, BigDecimal.valueOf(healthScore.score()));
+
+        // Trend
+        var valueContent = new H1(PriceDataType.defaultFormat(healthScore.trend(), datatypeFormatter));
+        valueContent.addClassNames(CrmStyleUtility.Overflow.HIDDEN, CrmStyleUtility.TextOverflow.ELLIPSIS, CrmStyleUtility.Whitespace.NOWRAP);
+
+        var content = new VerticalLayout(valueContent);
+        content.setPadding(false);
+        content.setSpacing(false);
+
+        content.addClassNames(CrmStyleUtility.Overflow.HIDDEN, CrmStyleUtility.TextOverflow.ELLIPSIS, CrmStyleUtility.Whitespace.NOWRAP);
+        clientTrendCard.fillAsStaticCard("Trend", content);
+        SkeletonStyler.remove(clientTrendCard);
+
+        // Insight
+        var insightValue = new H1(PriceDataType.defaultFormat(healthScore.trend(), datatypeFormatter));
+        insightValue.addClassNames(CrmStyleUtility.Overflow.HIDDEN, CrmStyleUtility.TextOverflow.ELLIPSIS, CrmStyleUtility.Whitespace.NOWRAP);
+
+        var insightContent = new VerticalLayout(insightValue);
+        insightContent.setPadding(false);
+        insightContent.setSpacing(false);
+
+        content.addClassNames(CrmStyleUtility.Overflow.HIDDEN, CrmStyleUtility.TextOverflow.ELLIPSIS, CrmStyleUtility.Whitespace.NOWRAP);
+        clientInsightCard.fillAsStaticCard("Trend", insightContent);
+        SkeletonStyler.remove(clientInsightCard);
+    }
+
+    private void handleHealthScoreError(){
+        SkeletonStyler.remove(clientScoreCard);
+        SkeletonStyler.remove(clientTrendCard);
+        SkeletonStyler.remove(clientInsightCard);
     }
 
     private BigDecimal calculateOrdersTotalSum(Client client) {
@@ -535,5 +616,56 @@ public class ClientDetailView extends StandardDetailView<Client> {
                 || isBlank(address.getCity())
                 || isBlank(address.getStreet())
                 || isBlank(address.getBuilding());
+    }
+
+
+    private Component createHealthScoreCardComponent() {
+        HealthScore healthScore = getClientScore(this.getEditedEntity());
+        var chartContent = createHealthScoreGaugeChartContent(Double.valueOf(healthScore.score()));
+
+        return new SplitLayout(chartContent, createRightContentHealthScoreCard(healthScore));
+    }
+
+    private Chart createHealthScoreGaugeChartContent(Double score){
+        // 1. Create the Chart component programmatically
+        Chart chart = uiComponents.create(Chart.class);
+        chart.setWidth("400px");
+        chart.setHeight("400px");
+
+        // 2. Create and configure the GaugeSeries
+        GaugeSeries gaugeSeries = new GaugeSeries()
+                .withId("heathScoreGauge")
+                .withName("Score")
+                .withMin(0)
+                .withMax(100)
+                .withDetail(new GaugeSeries.Detail()
+                        .withValueAnimation(true)
+                        .withFormatter("{value}"))
+                .withData(new GaugeSeries.DataItem()
+                        .withValue(score)
+                        .withName("Score"));
+
+        // 3. Add the GaugeSeries inside the Chart
+        chart.addSeries(gaugeSeries);
+
+        return chart;
+    }
+
+    private VerticalLayout createRightContentHealthScoreCard(HealthScore healthScore){
+        VerticalLayout vbox = uiComponents.create(VerticalLayout.class);
+        H4 title = new H4("Trend & Insight");
+        vbox.add(title);
+
+        // Badge
+        Badge status = uiComponents.create(Badge.class);
+        status.setText(healthScore.trend());
+        status.addThemeName("success");
+        vbox.add(status);
+
+        Markdown quoteMarkdown = uiComponents.create(Markdown.class);
+        quoteMarkdown.setContent("> "+healthScore.insight());
+        vbox.add(quoteMarkdown);
+
+        return vbox;
     }
 }

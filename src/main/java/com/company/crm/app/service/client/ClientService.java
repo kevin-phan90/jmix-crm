@@ -1,24 +1,33 @@
 package com.company.crm.app.service.client;
 
+import com.company.crm.ai.service.CrmAnalyticsService;
 import com.company.crm.app.util.date.range.LocalDateRange;
 import com.company.crm.model.client.Client;
 import com.company.crm.model.client.ClientRepository;
 import com.company.crm.model.client.ClientType;
+import com.company.crm.model.client.HealthScore;
 import com.company.crm.model.order.OrderStatus;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import groovy.util.logging.Slf4j;
 import io.jmix.core.FetchPlan;
 import io.jmix.core.FetchPlanBuilder;
 import io.jmix.core.FetchPlans;
 import io.jmix.core.FluentValueLoader;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -27,12 +36,18 @@ import static java.util.Arrays.asList;
 @Service
 public class ClientService {
 
+    private static final Logger log = LoggerFactory.getLogger(ClientService.class);
+
     private final FetchPlans fetchPlans;
     private final ClientRepository clientRepository;
 
-    public ClientService(FetchPlans fetchPlans, ClientRepository clientRepository) {
+    private final WebClient webClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public ClientService(FetchPlans fetchPlans, ClientRepository clientRepository, WebClient webClient) {
         this.fetchPlans = fetchPlans;
         this.clientRepository = clientRepository;
+        this.webClient = webClient;
     }
 
     public BigDecimal getOutstandingBalance(Client client) {
@@ -379,6 +394,37 @@ public class ClientService {
      */
     public BigDecimal getAverageBill(Client... client) {
         return averageBillLoader(client).optional().orElse(BigDecimal.ZERO);
+    }
+
+    public Mono<Optional<HealthScore>> getHealthScore(String clientId) {
+        return webClient.get()
+                .uri("/api/v1/clients/{clientId}/health-score", clientId)
+                .retrieve()
+
+                // 4xx: Client validation failures
+                .onStatus(HttpStatusCode::is4xxClientError, response ->
+                        response.bodyToMono(String.class).flatMap(body ->
+                                Mono.error(new IllegalArgumentException("Request validation failed: " + body))))
+
+                // 5xx: Server/LLM/CRM failures
+                .onStatus(HttpStatusCode::is5xxServerError, response ->
+                        response.bodyToMono(String.class).flatMap(body ->
+                                Mono.error(new RuntimeException("Upstream service error: " + body))))
+
+                .bodyToMono(String.class)
+                .flatMap(rawBody -> {
+                    if (rawBody == null || rawBody.isBlank()) {
+                        // 🔑 Explicit generic targeting fixes Mono<Optional<?>> compile error
+                        return Mono.<Optional<HealthScore>>just(Optional.empty());
+                    }
+
+                    HealthScore score = objectMapper.readValue(
+                            rawBody, new TypeReference<HealthScore>() {});
+                    return Mono.<Optional<HealthScore>>just(Optional.of(score));
+                })
+                .timeout(Duration.ofSeconds(90))
+                .doOnSubscribe(sub -> log.debug("Requesting health score for client: {}", clientId))
+                .doOnError(e -> log.warn("Health score fetch failed for client {}: {}", clientId));
     }
 
     private FluentValueLoader<BigDecimal> ordersTotalSumLoader(@Nullable OrderStatus[] statuses, Client[] client) {

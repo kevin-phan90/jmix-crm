@@ -73,6 +73,11 @@
         <scroller width="100%" height="100%">
             <div width="100%" height="100%">
                 <tabSheet id="tabSheet" width="100%">
+                    <tab id="healthScoreTab" label="Health Score">
+                        <div width="100%" id="healthScoreBlock">
+
+                        </div>
+                    </tab>
                     <tab id="infoTab" label="msg://infoTabLabel">
                         <div width="100%">
                             <formLayout id="summaryBlock" width="100%" classNames="mb-m mt-m"
@@ -81,6 +86,10 @@
                                 <component id="ordersTotalSumCard" class="com.company.crm.app.ui.component.CrmCard"/>
                                 <component id="paymentsTotalSumCard" class="com.company.crm.app.ui.component.CrmCard"/>
                                 <component id="averageBillCard" class="com.company.crm.app.ui.component.CrmCard"/>
+
+                                <component id="clientScoreCard" class="com.company.crm.app.ui.component.CrmCard"/>
+                                <component id="clientTrendCard" class="com.company.crm.app.ui.component.CrmCard"/>
+                                <component id="clientInsightCard" class="com.company.crm.app.ui.component.CrmCard"/>
                             </formLayout>
 
                             <split width="100%" id="formSplit" themeNames="minimal" splitterPosition="70">
