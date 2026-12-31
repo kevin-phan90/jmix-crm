@@ -207,7 +207,7 @@ public class ClientDetailView extends StandardDetailView<Client> {
         updateAccountManagerFieldAccessibility();
         updateAddressField();
 
-        healthScoreBlock.add(createHealthScoreCardComponent());
+        //healthScoreBlock.add(createHealthScoreCardComponent());
     }
 
     @Subscribe("downloadProfileButton")
@@ -367,7 +367,7 @@ public class ClientDetailView extends StandardDetailView<Client> {
         scheduleOrdersTotalSumCalculating(client);
         schedulePaymentsTotalSumCalculating(client);
         scheduleAverageBillCalculating(client);
-        //scheduleClientScoring(client);
+        scheduleClientScoring(client);
     }
 
     private void initializeOutstandingBalance() {
@@ -427,10 +427,11 @@ public class ClientDetailView extends StandardDetailView<Client> {
     }
 
     private void scheduleClientScoring(Client client) {
+
         uiAsyncTasks
                 .supplierConfigurer(() -> getClientScore(client))
                 .withExceptionHandler(e -> handleHealthScoreError())
-                .withResultHandler(hs -> populateHealthCards(hs))
+                .withResultHandler(hs -> createHealthScoreCardComponent())
                 .withOwner(this)
                 .supplyAsync();
     }
@@ -619,11 +620,12 @@ public class ClientDetailView extends StandardDetailView<Client> {
     }
 
 
-    private Component createHealthScoreCardComponent() {
+    private void createHealthScoreCardComponent() {
+
         HealthScore healthScore = getClientScore(this.getEditedEntity());
         var chartContent = createHealthScoreGaugeChartContent(Double.valueOf(healthScore.score()));
+        healthScoreBlock.add(new SplitLayout(chartContent, createRightContentHealthScoreCard(healthScore)));
 
-        return new SplitLayout(chartContent, createRightContentHealthScoreCard(healthScore));
     }
 
     private Chart createHealthScoreGaugeChartContent(Double score){
